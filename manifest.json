@@ -1,0 +1,27 @@
+{
+  "id": "/sensei-audio-tutor/",
+  "name": "Sensei Audio Tutor",
+  "short_name": "Sensei Tutor",
+  "description": "PDF နဲ့ ပုံများမှ ဂျပန်စာ အသံသင်ခန်းစာ ဖန်တီးနိုင်သော Offline-First PWA",
+  "start_url": "/sensei-audio-tutor/index.html",
+  "scope": "/sensei-audio-tutor/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FBF9F6",
+  "theme_color": "#2B4C7E",
+  "lang": "my",
+  "icons": [
+    {
+      "src": "/sensei-audio-tutor/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/sensei-audio-tutor/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

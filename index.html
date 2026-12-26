@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="my" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2B4C7E" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sensei Tutor" />
+  <title>Sensei Audio Tutor — ဂျပန်စာ PDF အသံသင်ခန်းစာ</title>
+
+  <link rel="manifest" href="/sensei-audio-tutor/manifest.json" />
+  <link rel="apple-touch-icon" href="/sensei-audio-tutor/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/sensei-audio-tutor/icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+Myanmar:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- PDF.js (Japanese CMap enabled in js/pdf.js) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <!-- Pure JS MP3 Encoder (runs 100% client-side, cached offline by SW) -->
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
+</head>
+<body data-mobile-view="create">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Top Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="./icons/icon-192.png" alt="Sensei Audio Tutor icon" />
+        </div>
+        <div style="min-width:0">
+          <h1 class="brand-title">Sensei Audio Tutor</h1>
+          <p class="brand-sub">ဂျပန်စာ PDF မှ အသံသင်ခန်းစာ</p>
+        </div>
+      </div>
+
+      <!-- Desktop View Switcher -->
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <button type="button" class="nav-pill active" data-nav-view="studio">
+          <span>ဖန်တီး / သင်ခန်းစာ</span>
+        </button>
+        <button type="button" class="nav-pill" data-nav-view="library">
+          <span>Library</span>
+          <span class="badge-count" id="desktopLibBadge">0</span>
+        </button>
+        <button type="button" class="nav-pill" data-nav-view="settings">
+          <span class="api-status-dot" id="desktopApiDot"></span>
+          <span>Setting</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="installPwaBtn" class="btn btn-tint btn-sm hidden" title="ဖုန်း/ကွန်ပျူတာတွင် Install လုပ်ရန်">
+          Install
+        </button>
+        <button type="button" id="themeToggleBtn" class="icon-btn" title="Light / Dark Mode ပြောင်းရန်" aria-label="Toggle theme">
+          <svg id="sunIcon" class="hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="moonIcon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="app-main">
+
+    <!-- ==================== STUDIO VIEW ==================== -->
+    <div id="studioView" class="studio-grid">
+
+      <!-- Left Column: Input Controls -->
+      <section id="inputCol" class="panel-col input-col">
+
+        <!-- API Key Missing Banner -->
+        <div id="apiMissingBanner" class="card hidden" style="border-color: var(--accent-vermilion); background: var(--accent-vermilion-soft); padding: 12px 15px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <span style="font-size:12.5px; font-weight:600; color:var(--accent-vermilion);">
+              Gemini API Key မထည့်ရသေးပါဘူး။
+            </span>
+            <button type="button" id="goSettingsBtn" class="btn btn-danger btn-sm">Setting သွားမည်</button>
+          </div>
+        </div>
+
+        <!-- Step 1: PDF Thumbnail Picker & Multi-Image Input -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">
+              <span class="step-badge">၁</span>
+              PDF စာမျက်နှာ သို့မဟုတ် ပုံများ ထည့်ပါ
+            </h2>
+            <span id="inputStatusBadge" class="status-pill hidden">0 ပုံ</span>
+          </div>
+
+          <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="PDF or image upload area">
+            <input id="fileInput" type="file" accept="application/pdf,image/*" multiple class="hidden" />
+            <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <div class="drop-icon">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <p class="drop-title">PDF သို့မဟုတ် ပုံဖိုင်များကို ဆွဲထည့် / နှိပ်ရွေးပါ</p>
+            <p class="drop-sub">PDF စာမျက်နှာတွေကို ပုံအဖြစ်ပြောင်းပြီး ရွေးပို့ပေးမည် (.pdf, .png, .jpg, .webp)</p>
+          </div>
+
+          <div class="upload-actions">
+            <button type="button" id="pickFilesBtn" class="btn btn-soft btn-sm">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              ဖိုင်/ပုံရွေး
+            </button>
+            <button type="button" id="cameraBtn" class="btn btn-soft btn-sm">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              ကင်မရာ
+            </button>
+            <button type="button" id="pasteBtn" class="btn btn-soft btn-sm">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+              Paste
+            </button>
+          </div>
+
+          <!-- PDF Thumbnail Picker Area -->
+          <div id="pdfPickerSection" class="hidden">
+            <div class="pdf-toolbar">
+              <div class="pdf-meta">
+                <div id="pdfFileName" class="pdf-meta-name">document.pdf</div>
+                <div id="pdfFileMeta" class="pdf-meta-sub">0 မျက်နှာ</div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="pdfSelectClearBtn" class="btn btn-soft btn-sm">ရွေးချယ်မှုဖယ်</button>
+                <button type="button" id="pdfCloseBtn" class="btn btn-danger btn-sm">PDF ပိတ်</button>
+              </div>
+            </div>
+            <div id="pdfThumbStatus" class="drop-sub" style="margin-top:8px;">စာမျက်နှာ Thumbnail များ ဆွဲနေပါသည်...</div>
+            <div id="pdfThumbGrid" class="pdf-thumb-grid"></div>
+          </div>
+
+          <!-- Selected Pages / Images Queue -->
+          <div id="queueSection" class="queue-section hidden">
+            <div class="queue-header">
+              <span>Gemini ဆီ ပို့မည့် ပုံများ (<span id="queueCount">0</span>)</span>
+              <button type="button" id="clearQueueBtn" class="btn btn-soft btn-sm" style="padding:3px 8px; font-size:11px;">အားလုံးဖယ်</button>
+            </div>
+            <div id="queueStrip" class="queue-strip"></div>
+          </div>
+        </div>
+
+        <!-- Step 2: Teaching Mode & Target Instructions -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">
+              <span class="step-badge">၂</span>
+              သင်ကြားပုံစံ နှင့် ညွှန်ကြားချက်
+            </h2>
+          </div>
+
+          <div class="mode-grid" id="modeGrid" role="radiogroup" aria-label="Teaching mode">
+            <button type="button" class="mode-option active" data-mode="detailed">
+              <span class="mode-icon">📖</span>
+              <div>
+                <p class="mode-name">အသေးစိတ်ရှင်းပြ</p>
+                <p class="mode-desc">စာကြောင်းတစ်ကြောင်းချင်း ဖတ်ပြ → စကားစုခွဲရှင်း → အနှစ်ချုပ်</p>
+              </div>
+            </button>
+            <button type="button" class="mode-option" data-mode="summary">
+              <span class="mode-icon">⚡</span>
+              <div>
+                <p class="mode-name">အနှစ်ချုပ်မြန်မြန်</p>
+                <p class="mode-desc">အဓိကအချက်တွေကို မြန်မြန်ဆန်ဆန် နားလည်အောင် ရှင်းပြ</p>
+              </div>
+            </button>
+            <button type="button" class="mode-option" data-mode="vocab_exam">
+              <span class="mode-icon">🎯</span>
+              <div>
+                <p class="mode-name">ဝေါဟာရ &amp; စာမေးပွဲ</p>
+                <p class="mode-desc">အရေးကြီးစကားလုံးများနဲ့ စာမေးပွဲမှာ မေးတတ်တဲ့အချက်များ</p>
+              </div>
+            </button>
+          </div>
+
+          <label for="targetSectionInput" class="field-label">သင်ကြားလိုသည့် အပိုင်း သို့မဟုတ် အမှာစာ</label>
+          <textarea
+            id="targetSectionInput"
+            rows="3"
+            class="textarea"
+            placeholder="ဥပမာ - ရွေးထားတဲ့ စာမျက်နှာမှ 接客に関する知識 အပိုင်းကို အစအဆုံး ရှင်းပြပါ"
+          ></textarea>
+
+          <div class="chip-row">
+            <button type="button" class="chip quick-prompt-btn" data-prompt="ပုံထဲမှ ဂျပန်စာပိုဒ်အားလုံးကို အစအဆုံး ရှင်းပြပါ">စာအားလုံး ရှင်းပြ</button>
+            <button type="button" class="chip quick-prompt-btn" data-prompt="အရေးကြီးသော စကားလုံးနှင့် ဝါကျများကို အဓိကထား သင်ပေးပါ">အဓိကဝါကျများ</button>
+            <button type="button" class="chip quick-prompt-btn" data-prompt="接客に関する知識 အပိုင်းကို ရှင်းပြပါ">接客に関する知識</button>
+            <button type="button" class="chip quick-prompt-btn" data-prompt="စာမေးပွဲတွင် မေးနိုင်သော အချက်အလက်များကို သေချာရှင်းပြပါ">စာမေးပွဲအချက်များ</button>
+          </div>
+
+          <div class="action-row">
+            <button type="button" id="generateBtn" class="btn btn-primary btn-lg" style="flex:1">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span id="generateBtnText">Generate Lesson</span>
+            </button>
+            <button type="button" id="cancelGenBtn" class="btn btn-danger btn-lg hidden" title="ရပ်တန့်မည်">
+              Stop
+            </button>
+          </div>
+
+          <!-- 2-Step Progress -->
+          <div id="progressPanel" class="progress-card hidden">
+            <div id="step1Row" class="progress-step">
+              <span class="step-dot" id="step1Icon"></span>
+              <span id="step1Label">အဆင့် (က) Script ထုတ်လုပ်နေပါသည်...</span>
+            </div>
+            <div id="step2Row" class="progress-step">
+              <span class="step-dot" id="step2Icon"></span>
+              <span id="step2Label">အဆင့် (ခ) Audio ထုတ်လုပ်ရန် စောင့်ဆိုင်းနေသည်</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Audio Player & Lesson Output -->
+      <section id="lessonCol" class="panel-col">
+
+        <!-- Waveform Audio Player Card -->
+        <div class="player-card">
+          <div class="player-top">
+            <div class="player-title-wrap">
+              <span id="audioDot" class="player-dot"></span>
+              <h2 id="playerTitle" class="player-title">AI ဂျပန်ဆရာမ အသံသင်ခန်းစာ</h2>
+            </div>
+            <div class="player-downloads">
+              <button type="button" id="downloadMp3Btn" class="btn btn-tint btn-sm hidden" disabled>
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                MP3
+              </button>
+              <button type="button" id="downloadWavBtn" class="btn btn-soft btn-sm hidden" disabled>
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                WAV
+              </button>
+            </div>
+          </div>
+
+          <audio id="lessonAudio" class="hidden" preload="metadata"></audio>
+
+          <div class="waveform-box">
+            <div id="waveformWrap" class="waveform-canvas-wrap disabled" aria-label="Audio waveform seek bar">
+              <canvas id="waveformCanvas"></canvas>
+            </div>
+            <div class="time-row">
+              <span id="currentTimeLabel">00:00</span>
+              <span id="durationLabel">00:00</span>
+            </div>
+          </div>
+
+          <div class="transport-row">
+            <div class="transport-main">
+              <button type="button" id="rewindBtn" class="skip-btn" disabled title="၅ စက္ကန့် နောက်ဆုတ်">-5s</button>
+              <button type="button" id="playPauseBtn" class="play-btn" disabled aria-label="Play or pause">
+                <svg id="playIcon" fill="currentColor" viewBox="0 0 24 24" style="margin-left:2px"><path d="M8 5v14l11-7z"/></svg>
+                <svg id="pauseIcon" class="hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+              </button>
+              <button type="button" id="forwardBtn" class="skip-btn" disabled title="၁၀ စက္ကန့် ရှေ့တိုး">+10s</button>
+            </div>
+
+            <div class="speed-wrap">
+              <label for="speedSelect" class="sr-only">အသံနှုန်း</label>
+              <select id="speedSelect" class="select" title="အသံနှုန်း">
+                <option value="0.6">0.6x</option>
+                <option value="0.75">0.75x</option>
+                <option value="0.9">0.9x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.15">1.15x</option>
+                <option value="1.3">1.3x</option>
+                <option value="1.5">1.5x</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Output Tabs Card -->
+        <div class="card output-card">
+          <div class="output-toolbar">
+            <div class="tab-bar" role="tablist">
+              <button type="button" class="tab-btn active" data-output-tab="cards" role="tab">
+                လေ့လာရန် Card
+              </button>
+              <button type="button" class="tab-btn" data-output-tab="script" role="tab">
+                TTS Script
+              </button>
+            </div>
+
+            <div class="study-controls">
+              <button type="button" id="furiganaToggleBtn" class="toggle-chip active" title="Kanji အပေါ်က Furigana ပြ/ဖျောက်">
+                あ Furigana
+              </button>
+              <div class="font-slider-wrap" title="စာလုံးအရွယ်အစား">
+                <span>A</span>
+                <input id="fontSizeSlider" type="range" min="13" max="22" step="1" value="16" aria-label="Font size" />
+                <span style="font-size:14px; font-weight:700;">A</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State -->
+          <div id="lessonEmptyState" class="empty-state">
+            <div class="empty-emoji">🎧</div>
+            <p class="empty-title">သင်ခန်းစာ ဒီနေရာမှာ ပေါ်လာပါမည်</p>
+            <p class="empty-sub">
+              PDF စာမျက်နှာ သို့မဟုတ် ပုံဖိုင်များကို ရွေးပြီး Generate Lesson ကို နှိပ်ပါ။<br />
+              Library ထဲက သင်ခန်းစာဟောင်းတွေကိုလည်း Offline ပြန်ဖွင့်နားထောင်နိုင်ပါတယ်။
+            </p>
+          </div>
+
+          <!-- Tab 1: Structured Cards -->
+          <div id="cardsTabPanel" class="hidden">
+            <div class="lesson-header-box">
+              <div class="lesson-meta-badges">
+                <span id="lessonModeBadge" class="meta-badge">အသေးစိတ်ရှင်းပြ</span>
+                <span id="lessonSourceBadge" class="meta-badge">Source</span>
+                <span id="lessonDateBadge" class="meta-badge">Today</span>
+              </div>
+              <h3 id="lessonTitleJp" class="lesson-title-jp"></h3>
+              <p id="lessonTitleMm" class="lesson-title-mm"></p>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; gap:8px; flex-wrap:wrap;">
+              <span id="furiganaHint" class="drop-sub" style="margin:0;">Furigana ပိတ်ထားရင် Kanji ပေါ် ထိ/တင်ကြည့်နိုင်ပါတယ်။</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" id="copyLessonBtn" class="btn btn-soft btn-sm">အားလုံးကူးယူ</button>
+              </div>
+            </div>
+            <div id="sentenceCardsList" class="sentence-list"></div>
+          </div>
+
+          <!-- Tab 2: Editable TTS Script -->
+          <div id="scriptTabPanel" class="hidden" style="display:flex; flex-direction:column; flex:1;">
+            <div class="script-actions-bar">
+              <span id="scriptCharHint" class="char-hint">0 characters</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" id="regenerateAudioBtn" class="btn btn-tint btn-sm" disabled>
+                  အသံပြန်ထုတ်မည်
+                </button>
+                <button type="button" id="copyScriptBtn" class="btn btn-soft btn-sm" disabled>
+                  Script ကူးယူ
+                </button>
+              </div>
+            </div>
+            <textarea
+              id="scriptOutput"
+              class="textarea script-textarea"
+              placeholder="TTS ဖတ်ပြမည့် Hiragana/Katakana နှင့် မြန်မာ Script..."
+            ></textarea>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== LIBRARY VIEW ==================== -->
+    <section id="libraryView" class="view-panel hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            📚 သင်ခန်းစာ Library (Offline)
+          </h2>
+          <span id="libraryStorageInfo" class="status-pill">0 ခု</span>
+        </div>
+
+        <div class="library-toolbar">
+          <input id="librarySearchInput" type="search" class="input library-search" placeholder="ခေါင်းစဉ်၊ ဂျပန်စာ သို့မဟုတ် မြန်မာစာဖြင့် ရှာဖွေပါ..." />
+          <select id="libraryModeFilter" class="select" style="width:auto;">
+            <option value="all">ပုံစံအားလုံး</option>
+            <option value="detailed">အသေးစိတ်ရှင်းပြ</option>
+            <option value="summary">အနှစ်ချုပ်မြန်မြန်</option>
+            <option value="vocab_exam">ဝေါဟာရ &amp; စာမေးပွဲ</option>
+          </select>
+        </div>
+
+        <div id="libraryEmptyState" class="empty-state">
+          <div class="empty-emoji">🗂️</div>
+          <p class="empty-title">သိမ်းထားသော သင်ခန်းစာ မရှိသေးပါ</p>
+          <p class="empty-sub">သင်ခန်းစာအသစ် ဖန်တီးလိုက်တာနဲ့ Script ရော Audio (MP3) ပါ အလိုအလျောက် ဒီနေရာမှာ သိမ်းပေးထားပါမယ်။</p>
+        </div>
+
+        <div id="libraryGrid" class="library-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SETTINGS VIEW ==================== -->
+    <section id="settingsView" class="view-panel hidden">
+      <div class="settings-grid">
+
+        <!-- API Key Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🔑 Gemini API Key</h2>
+            <span id="apiKeyStatusBadge" class="status-pill err">မထည့်ရသေးပါ</span>
+          </div>
+          <label for="apiKeyInput" class="field-label">API Key (ဖုန်း/ကွန်ပျူတာ localStorage ထဲမှာပဲ သိမ်းပါမည်)</label>
+          <div class="input-group">
+            <input id="apiKeyInput" type="password" class="input" placeholder="AIza..." autocomplete="off" />
+            <button type="button" id="toggleKeyBtn" class="input-group-btn" title="ပြ/ဖျောက်" aria-label="Show or hide API key">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width:18px; height:18px;">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              </svg>
+            </button>
+          </div>
+          <div class="inline-btn-row">
+            <button type="button" id="testApiKeyBtn" class="btn btn-tint btn-sm">API Key စမ်းသပ်ရန်</button>
+            <button type="button" id="fetchModelsBtn" class="btn btn-soft btn-sm">Available Models ဆွဲကြည့်ရန်</button>
+          </div>
+          <div id="apiTestResult" class="drop-sub" style="margin-top:8px;"></div>
+          <div id="modelsListBox" class="model-list-box hidden">
+            <div style="font-weight:700; margin-bottom:6px;">ရနိုင်သော Gemini Models:</div>
+            <div id="modelsChipList" class="model-chip-list"></div>
+          </div>
+        </div>
+
+        <!-- Models & Voice Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🎙️ Model နှင့် AI ဆရာမ အသံ</h2>
+          </div>
+
+          <div class="settings-row cols-2">
+            <div>
+              <label for="scriptModelInput" class="field-label">Script Generation Model</label>
+              <input id="scriptModelInput" type="text" class="input" value="gemini-4-hydrogen" list="scriptModelPresets" />
+              <datalist id="scriptModelPresets">
+                <option value="gemini-4-hydrogen"></option>
+                <option value="gemini-3.8-flash"></option>
+                <option value="gemini-3.5-flash"></option>
+              </datalist>
+            </div>
+
+            <div>
+              <label for="ttsModelInput" class="field-label">TTS Audio Model</label>
+              <input id="ttsModelInput" type="text" class="input" value="gemini-3.8-flash-tts" list="ttsModelPresets" />
+              <datalist id="ttsModelPresets">
+                <option value="gemini-3.8-flash-tts"></option>
+                <option value="gemini-3.1-flash-tts-preview"></option>
+                <option value="gemini-2.5-flash-preview-tts"></option>
+              </datalist>
+            </div>
+          </div>
+
+          <div class="settings-row cols-2" style="margin-top:14px; align-items:end;">
+            <div>
+              <label for="voiceSelect" class="field-label">AI ဆရာမ အသံ (Voice)</label>
+              <select id="voiceSelect" class="select">
+                <option value="Sulafat">Sulafat (နွေးထွေးကြည်လင်သော)</option>
+                <option value="Zephyr">Zephyr (တည်ငြိမ်ချိုသာသော)</option>
+                <option value="Kore">Kore (ကြည်လင်ပြတ်သားသော)</option>
+                <option value="Aoede">Aoede (သဘာဝကျနူးညံ့သော)</option>
+                <option value="Leda">Leda (နုပျိုသွက်လက်သော)</option>
+              </select>
+            </div>
+            <div>
+              <button type="button" id="previewVoiceBtn" class="btn btn-tint btn-block" style="height:42px;">
+                အသံနမူနာ နားထောင်ရန်
+              </button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-soft);">
+            <label class="checkbox-row">
+              <input id="autoFallbackCheckbox" type="checkbox" checked />
+              <span>
+                <strong>Auto-Fallback (Flash Non-Lite Only):</strong><br />
+                မူလ Model အလုပ်များနေရင် Lite version မသုံးဘဲ သူ့ထက်နိမ့်တဲ့ Flash model သို့ အလိုအလျောက် ပြောင်းသုံးမည်။<br />
+                <span style="font-size:11px; color:var(--ink-muted);">
+                  TTS: <code>gemini-3.8-flash-tts</code> → <code>gemini-3.1-flash-tts-preview</code> → <code>gemini-2.5-flash-preview-tts</code><br />
+                  Script: <code>gemini-4-hydrogen</code> → <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash</code>
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Backup & Offline Data Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">💾 Offline Data Backup &amp; Restore</h2>
+          </div>
+          <div class="note-box">
+            သင်ခန်းစာတွေနဲ့ setting တွေကို ဖုန်းထဲက Browser Storage (IndexedDB / localStorage) ထဲမှာ သိမ်းထားပါတယ်။
+            Browser data ရှင်းလင်းမိရင် မပျောက်အောင် Backup (<code>.json</code>) ကို မကြာခဏ Export လုပ်သိမ်းထားပါ။
+          </div>
+          <div class="inline-btn-row" style="margin-top:12px;">
+            <button type="button" id="exportBackupBtn" class="btn btn-primary btn-sm">Export Backup (.json)</button>
+            <button type="button" id="importBackupBtn" class="btn btn-soft btn-sm">Import Backup (.json)</button>
+            <input id="importBackupInput" type="file" accept="application/json,.json" class="hidden" />
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Mini Player (Mobile Only) -->
+  <div id="miniPlayer" class="mini-player hidden">
+    <div class="mini-progress-track">
+      <div id="miniProgressFill" class="mini-progress-fill"></div>
+    </div>
+    <button type="button" id="miniPlayPauseBtn" class="mini-play-btn" aria-label="Play or pause">
+      <svg id="miniPlayIcon" fill="currentColor" viewBox="0 0 24 24" style="margin-left:1px"><path d="M8 5v14l11-7z"/></svg>
+      <svg id="miniPauseIcon" class="hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+    </button>
+    <div id="miniInfoTap" class="mini-info">
+      <p id="miniTitle" class="mini-title">သင်ခန်းစာ</p>
+      <p id="miniTime" class="mini-time">00:00 / 00:00</p>
+    </div>
+    <button type="button" id="miniSpeedBtn" class="skip-btn" style="height:32px; padding:0 8px;">1.0x</button>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="bottom-nav-btn active" data-mobile-nav="create">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+      <span>ဖန်တီးရန်</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-mobile-nav="lesson">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
+      <span>သင်ခန်းစာ</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-mobile-nav="library">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+      <span>Library</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-mobile-nav="settings">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      <span>Setting</span>
+    </button>
+  </nav>
+
+  <!-- App Modules -->
+  <script src="./js/storage.js" defer></script>
+  <script src="./js/audio.js" defer></script>
+  <script src="./js/pdf.js" defer></script>
+  <script src="./js/gemini.js" defer></script>
+  <script src="./js/app.js" defer></script>
+
+  <!-- Service Worker Registration (Repo-scoped for GitHub Pages isolation) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('/sensei-audio-tutor/sw.js', { scope: '/sensei-audio-tutor/' })
+          .catch((err) => {
+            console.info('Service Worker registration skipped:', err.message);
+          });
+      });
+    }
+  </script>
+</body>
+</html>
